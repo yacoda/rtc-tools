@@ -123,23 +123,19 @@ KNOWN_FAILURES = {
         "and matches pymoca"
     ),
     ("channel_wave_damping/src/example_optimization.py", "fmu-ode-openmodelica"): _FMI3_ARRAYS,
-    ("pumped_hydropower_system/src/example.py", "fmu-ode-rumoca"): (
-        "Rumoca's FMI C profile cannot execute the discrete Boolean Turbine_is_on (\"executes "
-        'only discrete rows whose pre follows the current pass")'
-    ),
     ("cascading_channels/src/example.py", "bmo-rumoca-pymoca"): _NO_FUNCTIONS,
     ("cascading_channels/src/example.py", "bmo-rumoca-lacemodelica"): _NO_FUNCTIONS_LACE,
     ("cascading_channels/src/example.py", "fmu-ode-openmodelica"): (
-        "exports with Level.H as an FMU input, but the goal on LowerChannel.H[1] has no finite "
-        "function range: the ODE FMU lacks its bounds (ValueError in _gp_validate_goals)"
+        "the goal on LowerChannel.H[1] has no finite function range: the ODE FMU lacks its "
+        "bounds (ValueError in _gp_validate_goals)"
     ),
     ("cascading_channels/src/example.py", "fmu-ode-rumoca"): _SINGULAR,
     ("cascading_channels/src/example.py", "fmu-dae-openmodelica"): (
         "the FMU lacks the parameter-dependent min of H (OpenModelica writes only literal "
-        "bounds; the wrapper input also loses H[2]'s max), so the RangeGoal has no finite "
-        "range; besides, OpenModelica drops the (1-theta)*w*der(H[2]) term once H[2] is aliased "
-        "to the input, and with 32 unknowns the limited-memory Hessian does not converge at "
-        "theta=1"
+        "bounds; H[2], an alias of the input Level_H, also loses its max), so the RangeGoal "
+        "has no finite range; besides, OpenModelica drops the (1-theta)*w*der(H[2]) term once "
+        "H[2] is aliased to the input, and with 32 unknowns the limited-memory Hessian does not "
+        "converge at theta=1"
     ),
     ("goal_programming/src/example.py", "fmu-dae-openmodelica"): (
         "solves, but the objectives per priority differ at 1e-6 (priority 2 2163.53, the "
@@ -192,7 +188,7 @@ OBJECTIVE_ONLY = {
         ("pumped_hydropower_system/src/example.py", route): (
             "LPs: same objective per priority (DAE 1e-7, ODE 1e-15), another optimal trajectory"
         )
-        for route in ("fmu-ode-openmodelica", "fmu-dae-openmodelica")
+        for route in ("fmu-ode-openmodelica", "fmu-ode-rumoca", "fmu-dae-openmodelica")
     },
 }
 OBJECTIVE_TOLERANCE = 1e-6
