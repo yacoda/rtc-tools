@@ -41,6 +41,19 @@ class ExampleOptimization(
 
     model_format = "dae"
 
+    def constraints(self, ensemble_member):
+        constraints = super().constraints(ensemble_member)
+        times = self.times()
+
+        # Steady state at t0: the dams pass the inflow. The dam flows are controls here, so
+        # this belongs to the optimization problem rather than to the initial equations of
+        # the model.
+        for dam_q in ["Q_dam_upstream", "Q_dam_middle"]:
+            constraints.append(
+                (self.state_at(dam_q, times[0]) - self.state_at("Inflow_Q", times[0]), 0, 0)
+            )
+        return constraints
+
     def path_goals(self):
         # Add water level goals
         return [

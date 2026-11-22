@@ -117,10 +117,9 @@ KNOWN_FAILURES = {
     **{(d, "bmo-rumoca-lacemodelica"): _NO_FUNCTIONS_LACE for d in _WAVE_DAMPING},
     **{(d, "fmu-ode-rumoca"): _SINGULAR for d in _WAVE_DAMPING},
     ("channel_wave_damping/src/example_local_control.py", "fmu-ode-openmodelica"): (
-        "the plain ODE FMU has no _INITres outputs, so the initial equations (Q[2:5] = Inflow_Q "
-        "per reach, PID error_integral = 0) are dropped: 14 free initial states, and IPOPT "
-        "stalls in restoration at theta=1. With the 14 conditions as t0 constraints it solves "
-        "and matches pymoca"
+        "the plain ODE FMU has no _INITres outputs, so the initial equations (Q[2:4] = Inflow_Q "
+        "per reach, dam flows = Inflow_Q, PID error_integral = 0) are dropped: 13 free initial "
+        "states, and IPOPT stalls in restoration at theta=1"
     ),
     ("channel_wave_damping/src/example_optimization.py", "fmu-ode-openmodelica"): _FMI3_ARRAYS,
     ("cascading_channels/src/example.py", "bmo-rumoca-pymoca"): _NO_FUNCTIONS,

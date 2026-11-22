@@ -49,11 +49,11 @@ export_fmu channel_pulse Example Example_fmu "model Example_fmu extends Example(
 export_fmu channel_pulse Example_convective Example_fmu_convective "model Example_fmu_convective extends Example(Channel(use_convective_acceleration = true, H(each min = -5.0, each stateSelect = StateSelect.prefer), Q(each nominal = 100, each start = 100))); $CP end Example_fmu_convective;" Example.mo &
 export_fmu channel_pulse Example_upwind Example_fmu_upwind "model Example_fmu_upwind extends Example(Channel(use_convective_acceleration = true, use_upwind = true, H(each min = -5.0, each stateSelect = StateSelect.prefer), Q(each nominal = 100, each start = 100))); $CP end Example_fmu_upwind;" Example.mo &
 reaches='upstream(H(each min = 15, each start = 20, each stateSelect = StateSelect.prefer), Q(each nominal = 100)), middle(H(each min = 10, each start = 15, each stateSelect = StateSelect.prefer), Q(each nominal = 100)), downstream(H(each min = 5, each start = 10, each stateSelect = StateSelect.prefer), Q(each nominal = 100))'
-mapfile -t R < <(q_res downstream 2 5; q_res middle 2 5; q_res upstream 2 5); WO=$(init_res "${R[@]}"); WL=$(init_res "${R[@]}" upstream_pid.error_integral middle_pid.error_integral)
+mapfile -t R < <(q_res downstream 2 4; q_res middle 2 4; q_res upstream 2 4); WO=$(init_res "${R[@]}"); WL=$(init_res "${R[@]}" "dam_upstream.Q - Inflow_Q" "dam_middle.Q - Inflow_Q" upstream_pid.error_integral middle_pid.error_integral)
 export_fmu channel_wave_damping ExampleOptimization ExampleOptimization_fmu "model ExampleOptimization_fmu extends ExampleOptimization($reaches); $WO end ExampleOptimization_fmu;" Example.mo ExampleOptimization.mo PIDController.mo &
 wait
 export_fmu channel_wave_damping ExampleLocalControl ExampleLocalControl_fmu "model ExampleLocalControl_fmu extends ExampleLocalControl($reaches); $WL end ExampleLocalControl_fmu;" Example.mo ExampleLocalControl.mo PIDController.mo &
-mapfile -t R < <(for c in LowerChannel MiddleChannel UpperChannel; do echo "der($c.Q[2])"; echo "der($c.Q[3])"; done); CC=$(init_res "${R[@]}")
+mapfile -t R < <(for c in LowerChannel MiddleChannel UpperChannel; do echo "der($c.Q[2])"; done); CC=$(init_res "${R[@]}")
 export_fmu cascading_channels Example Example_fmu "model Example_fmu extends Example(LowerChannel(H(min = {-1.5, -1.5})), MiddleChannel(H(min = {-1.0, -1.0})), UpperChannel(H(min = {-0.5, -0.5})), Level_H(min = -1.5, max = 1.0)); $CC end Example_fmu;" Example.mo &
 export_fmu ensemble Example Example "" Example.mo &
 export_fmu goal_programming Example Example "" Example.mo &
