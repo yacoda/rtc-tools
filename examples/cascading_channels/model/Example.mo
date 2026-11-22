@@ -56,9 +56,9 @@ model Example
   input Modelica.Units.SI.VolumeFlowRate Outflow_Q(fixed = false);
 initial equation
   // Steady state initialization
-  der(LowerChannel.Q) = fill(0.0, LowerChannel.n_level_nodes + 1);
-  der(MiddleChannel.Q) = fill(0.0, MiddleChannel.n_level_nodes + 1);
-  der(UpperChannel.Q) = fill(0.0, UpperChannel.n_level_nodes + 1);
+  der(LowerChannel.Q[2:LowerChannel.n_level_nodes]) = fill(0.0, LowerChannel.n_level_nodes - 1);
+  der(MiddleChannel.Q[2:MiddleChannel.n_level_nodes]) = fill(0.0, MiddleChannel.n_level_nodes - 1);
+  der(UpperChannel.Q[2:UpperChannel.n_level_nodes]) = fill(0.0, UpperChannel.n_level_nodes - 1);
 equation
   Inflow_Q = Inflow.Q;
   UpperControlStructure_Q = UpperControlStructure.Q;

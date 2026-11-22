@@ -21,4 +21,7 @@ model ExampleLocalControl
   );
   output Modelica.Units.SI.VolumeFlowRate Q_dam_upstream = dam_upstream.Q;
   output Modelica.Units.SI.VolumeFlowRate Q_dam_middle = dam_middle.Q;
+initial equation
+  dam_upstream.Q = Inflow_Q;
+  dam_middle.Q = Inflow_Q;
 end ExampleLocalControl;
