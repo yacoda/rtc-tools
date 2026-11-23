@@ -131,10 +131,8 @@ KNOWN_FAILURES = {
     ("cascading_channels/src/example.py", "fmu-ode-rumoca"): _SINGULAR,
     ("cascading_channels/src/example.py", "fmu-dae-openmodelica"): (
         "the FMU lacks the parameter-dependent min of H (OpenModelica writes only literal "
-        "bounds; H[2], an alias of the input Level_H, also loses its max), so the RangeGoal "
-        "has no finite range; besides, OpenModelica drops the (1-theta)*w*der(H[2]) term once "
-        "H[2] is aliased to the input, and with 32 unknowns the limited-memory Hessian does not "
-        "converge at theta=1"
+        "bounds), so the RangeGoal on LowerChannel.H[1] has no finite range (ValueError in "
+        "_gp_validate_goals)"
     ),
     ("goal_programming/src/example.py", "fmu-dae-openmodelica"): (
         "solves, but the objectives per priority differ at 1e-6 (priority 2 2163.53, the "

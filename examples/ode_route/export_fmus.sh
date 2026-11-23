@@ -54,7 +54,7 @@ export_fmu channel_wave_damping ExampleOptimization ExampleOptimization_fmu "mod
 wait
 export_fmu channel_wave_damping ExampleLocalControl ExampleLocalControl_fmu "model ExampleLocalControl_fmu extends ExampleLocalControl($reaches); $WL end ExampleLocalControl_fmu;" Example.mo ExampleLocalControl.mo PIDController.mo &
 mapfile -t R < <(for c in LowerChannel MiddleChannel UpperChannel; do echo "der($c.Q[2])"; done); CC=$(init_res "${R[@]}")
-export_fmu cascading_channels Example Example_fmu "model Example_fmu extends Example(LowerChannel(H(min = {-1.5, -1.5})), MiddleChannel(H(min = {-1.0, -1.0})), UpperChannel(H(min = {-0.5, -0.5})), Level_H(min = -1.5, max = 1.0)); $CC end Example_fmu;" Example.mo &
+export_fmu cascading_channels Example Example_fmu "model Example_fmu extends Example(LowerChannel(H(min = {-1.5, -1.5})), MiddleChannel(H(min = {-1.0, -1.0})), UpperChannel(H(min = {-0.5, -0.5}))); $CC end Example_fmu;" Example.mo &
 export_fmu ensemble Example Example "" Example.mo &
 export_fmu goal_programming Example Example "" Example.mo &
 wait
