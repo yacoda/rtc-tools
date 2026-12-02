@@ -92,10 +92,6 @@ SIMULATION_DRIVERS = [
 ]
 
 # Causes shared by several examples
-_ARRAY_NAMES = (
-    "pymoca reads the array variables that Rumoca's Base Modelica keeps ('Channel.H'[2]) with a "
-    "shape of other length than the quoted name has parts: AssertionError in _expand_vectors"
-)
 _SINGULAR = "Rumoca's fmi3 export: DAE structural proof failed, structurally singular system"
 
 _FMI3_ARRAYS = (
@@ -109,7 +105,6 @@ _WAVE_DAMPING = (
 
 # (driver, route): cause. Strict xfails.
 KNOWN_FAILURES = {
-    **{(d, "bmo-rumoca-pymoca"): _ARRAY_NAMES for d in _WAVE_DAMPING},
     **{(d, "fmu-ode-rumoca"): _SINGULAR for d in _WAVE_DAMPING},
     ("channel_wave_damping/src/example_local_control.py", "fmu-ode-openmodelica"): (
         "the plain ODE FMU has no _INITres outputs, so the initial equations (Q[2:4] = Inflow_Q "
@@ -117,7 +112,6 @@ KNOWN_FAILURES = {
         "states, and IPOPT stalls in restoration at theta=1"
     ),
     ("channel_wave_damping/src/example_optimization.py", "fmu-ode-openmodelica"): _FMI3_ARRAYS,
-    ("cascading_channels/src/example.py", "bmo-rumoca-pymoca"): _ARRAY_NAMES,
     ("cascading_channels/src/example.py", "fmu-ode-openmodelica"): (
         "the goal on LowerChannel.H[1] has no finite function range: the ODE FMU lacks its "
         "bounds (ValueError in _gp_validate_goals)"
@@ -149,13 +143,11 @@ KNOWN_FAILURES = {
         "delay() becomes event indicators; needs the delay as an input with delayed feedback "
         "(model rewrite)"
     ),
-    ("channel_pulse/src/example.py", "bmo-rumoca-pymoca"): _ARRAY_NAMES,
     ("channel_pulse/src/example.py", "fmu-ode-openmodelica"): (
         "FMU outputs fail to evaluate at the seed (the FMU driver sets fmu_seed_from_inputs), "
         "and the initial equations need _INITres outputs that a plain export lacks"
     ),
     ("channel_pulse/src/example.py", "fmu-ode-rumoca"): _SINGULAR,
-    ("step_response/src/example.py", "bmo-rumoca-pymoca"): _ARRAY_NAMES,
     ("step_response/src/example.py", "fmu-ode-openmodelica"): (
         "use_convective_acceleration is fixed at export, so ExampleSaintVenant needs its own FMU "
         "(as the FMU driver has, fmu_model_name)"
