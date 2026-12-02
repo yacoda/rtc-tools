@@ -14,7 +14,6 @@ import zipfile
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 
-import numpy as np
 
 logger = logging.getLogger("rtctools")
 
@@ -108,14 +107,11 @@ def export_fmu(
     target_folder,
     flags=None,
     target_name=None,
-    modification=None,
 ):
     """Export a model to <target_folder>/<target_name>.fmu, and return that path.
 
     model_format is "ode" or "dae". flags replaces the default flags of the exporter.
-    target_name defaults to model_name. modification is a Modelica class modification, e.g.
-    ``Channel(use_convective_acceleration = true)`` (see :py:func:`modification`): the export is
-    then that of a model that extends model_name with it (OpenModelica only).
+    target_name defaults to model_name.
     """
     target = Path(target_folder) / f"{target_name or model_name}.fmu"
     # The exporter runs in a temporary folder, where relative paths would not resolve
@@ -124,16 +120,8 @@ def export_fmu(
     with tempfile.TemporaryDirectory(prefix="rtctools-export-") as work:
         if exporter == "openmodelica":
             produced = _export_openmodelica(
-                model_format,
-                model_folder,
-                model_name,
-                library_dirs,
-                work,
-                flags,
-                modification,
+                model_format, model_folder, model_name, library_dirs, work, flags
             )
-        elif modification:
-            raise ValueError(f"export_fmu: no modifications with the exporter {exporter!r}")
         else:
             produced = _export_rumoca(
                 model_format, model_folder, model_name, library_dirs, work, flags
@@ -166,58 +154,11 @@ def _library_packages(folder):
     return packages + _modelica_files(folder)
 
 
-def modification(values):
-    """The Modelica class modification that sets the given parameter values.
-
-    values maps (dotted) parameter names to Python values, e.g.
-    ``{"Channel.use_convective_acceleration": True, "theta": 0.5}`` gives
-    ``Channel(use_convective_acceleration = true), theta = 0.5``. Returns None if a name cannot
-    be modified this way, such as an array element ``a[1]``.
-    """
-    tree = {}
-    for name, value in values.items():
-        parts = name.split(".")
-        if not all(re.fullmatch(r"[A-Za-z_]\w*", p) for p in parts):
-            return None
-        node = tree
-        for p in parts[:-1]:
-            node = node.setdefault(p, {})
-            if not isinstance(node, dict):
-                return None
-        if parts[-1] in node:
-            return None
-        node[parts[-1]] = value
-
-    def literal(value):
-        if isinstance(value, (bool, np.bool_)):
-            return "true" if value else "false"
-        if isinstance(value, (int, np.integer)):
-            return str(int(value))
-        return repr(float(value))
-
-    def text(node):
-        return ", ".join(
-            f"{k}({text(v)})" if isinstance(v, dict) else f"{k} = {literal(v)}"
-            for k, v in sorted(node.items())
-        )
-
-    return text(tree)
-
-
-def _export_openmodelica(
-    model_format, model_folder, model_name, library_dirs, work, flags, mod=None
-):
+def _export_openmodelica(model_format, model_folder, model_name, library_dirs, work, flags):
     lines = [f'loadModel(Modelica, {{"{MSL_VERSION}"}}); getErrorString();']
     for folder in library_dirs:
         lines += [f'loadFile("{f}"); getErrorString();' for f in _library_packages(folder)]
     lines += [f'loadFile("{f}"); getErrorString();' for f in _modelica_files(model_folder)]
-    if mod:
-        # A model that extends the model with the modification. The FMU keeps the variable names
-        # of the model; only its model name (and file name in work) differ.
-        base, model_name = model_name, re.sub(r"\W", "_", model_name) + "_modified"
-        wrapper = Path(work) / f"{model_name}.mo"
-        wrapper.write_text(f"model {model_name}\n  extends {base}({mod});\nend {model_name};\n")
-        lines.append(f'loadFile("{wrapper}"); getErrorString();')
     out = Path(work) / f"{model_name}.fmu"
     lines.append(
         f'buildModelFMU({model_name}, version="3.0", fmuType="me", '

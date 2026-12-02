@@ -1,5 +1,4 @@
 import functools
-import hashlib
 import logging
 
 from rtctools.model._fmu_export import (
@@ -7,7 +6,6 @@ from rtctools.model._fmu_export import (
     export_fmu,
     has_initial_equations,
     library_folders,
-    modification,
     route_option,
 )
 
@@ -162,7 +160,7 @@ class FMUMixin(_FMUOdeMixin, _FMUDaeMixin):
             model_name = kwargs.get("model_name", getattr(self, "model_name", None))
             model_name = model_name or self.__class__.__name__
             libraries = library_folders(self.modelica_library_folders)
-            self.__export_arguments = (
+            export_fmu(
                 self.model_exporter,
                 self.model_format,
                 model_folder,
@@ -170,36 +168,10 @@ class FMUMixin(_FMUOdeMixin, _FMUDaeMixin):
                 libraries,
                 kwargs.get("fmu_folder", model_folder),
                 self.model_exporter_flags,
+                target_name=self.fmu_model_name,
             )
-            self.__variants = {}
-            export_fmu(*self.__export_arguments, target_name=self.fmu_model_name)
             # An ODE FMU only gets initial equations from a wrapper (_INITres outputs)
             self._fmu_sources_initialize = self.model_format == "ode" and has_initial_equations(
                 model_folder
             )
         super().__init__(**kwargs)
-
-    def _fmu_with_parameter_values(self, values):
-        """
-        Export the model with other values of calculated or structural parameters (DAE route):
-        a model that extends it with these values as modifiers, to
-        ``<fmu_folder>/<fmu_model_name>_<hash>.fmu``.
-        """
-        if self.model_exporter != "openmodelica":
-            return None
-        text = modification(values)
-        if text is None:
-            return None
-        if text not in self.__variants:
-            model_name = self.__export_arguments[3]
-            digest = hashlib.sha1(text.encode()).hexdigest()[:10]
-            target_name = f"{self.fmu_model_name or model_name}_{digest}"
-            logger.info(f"FMUMixin: exporting {model_name}({text}) to {target_name}.fmu")
-            self.__variants[text] = str(
-                export_fmu(
-                    *self.__export_arguments,
-                    target_name=target_name,
-                    modification=text,
-                )
-            )
-        return self.__variants[text]

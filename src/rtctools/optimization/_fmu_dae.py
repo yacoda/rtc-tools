@@ -49,7 +49,6 @@ _EXACT_HESSIAN_MAX_UNKNOWNS = 20
 _SEED_ITERATIONS = 20
 _SEED_SEARCH_STEPS = (1.0, -1.0, 10.0, -10.0, 100.0, -100.0, 1000.0, -1000.0)
 # Rounds of exports of an FMU with other values of fixed parameters (see transcribe)
-_MAX_VARIANT_ROUNDS = 3
 # Bonmin's defaults give up on a relaxation of an FMU problem early
 _BONMIN_PATIENT = {
     "expect_infeasible_problem": "no",
@@ -261,7 +260,6 @@ class _FMUDaeMixin(OptimizationProblem):
         der_of = dict(desc.derivative_of)
         locals_ = [n for n in locals_ if n not in fmu_x + fmu_z + fmu_u]
         self.__fmu_outputs = list(desc.outputs)
-        self.__exposed_locals = locals_
         fmu_y = _fmu_y(desc, locals_)
         state_of = {s: d for d, s in der_of.items()}
         for s in fmu_x:
@@ -349,9 +347,6 @@ class _FMUDaeMixin(OptimizationProblem):
         self.__settable_parameters = _settable_parameters(desc)
         self.__mx["parameters"] = [ca.MX.sym(n) for n in self.__settable_parameters]
         self.__default_parameters = self.__fmu_default_parameters(desc)
-        # Values of calculated and structural parameters that the FMU was exported with on
-        # request of parameters() (see transcribe)
-        self.__modification = {}
         self.__state_nominals = _fmu_state_nominals(desc)
 
         # Residual arguments: z with the der(x) entries fed from the derivative symbols
@@ -383,9 +378,6 @@ class _FMUDaeMixin(OptimizationProblem):
     # ------------------------------------------------------------------ FMU functions
     def __fmu_default_parameters(self, desc):
         """The FMU's values of its settable and calculated parameters."""
-        # Parameters of the model that this FMU lets set: a variant FMU (see __swap_fmu) can
-        # have fixed some
-        self.__settable_now = set(_settable_parameters(desc)) & set(self.__settable_parameters)
         defaults = {n: desc.variables[n].start for n in _settable_parameters(desc)}
         calculated = [
             v.name
@@ -398,40 +390,6 @@ class _FMUDaeMixin(OptimizationProblem):
             logger.warning(f"FMUMixin: could not evaluate the calculated parameters: {e}")
         return defaults
 
-    def _fmu_with_parameter_values(self, values):
-        """
-        Path of an FMU of the model with the given values of calculated or structural
-        parameters (a dict of the parameter values that differ from the original FMU's), or None
-        if there is no such FMU. Overridden by FMUMixin, which exports one with the model
-        exporter.
-        """
-        return None
-
-    def __swap_fmu(self, path, modification):
-        """
-        Replace the FMU by the one at path, an export of the same model with other values of
-        calculated or structural parameters: it must have the same variables.
-        """
-        desc = FMUDescription(path)
-        fmu_y = _fmu_y(desc, self.__exposed_locals)
-        sets = [desc.continuous_states, desc.algebraics, desc.inputs, fmu_y]
-        ours = [self.__fmu_x, self.__fmu_z, self.__fmu_u, self.__fmu_y]
-        if sets != ours:
-            differ = [k for k, a, b in zip("xzuy", sets, ours, strict=True) if a != b]
-            raise ValueError(
-                f"FMUMixin: the FMU {path}, exported with {modification}, has other variables "
-                f"({', '.join(differ)}) than the FMU of the model. Use one FMU per variant "
-                "(fmu_model_name) instead."
-            )
-        self.__fmu = desc
-        self.__modification = dict(modification)
-        self.__default_parameters = self.__fmu_default_parameters(desc)
-        self.__state_nominals = _fmu_state_nominals(desc)
-        # Values computed from the previous FMU
-        for name in list(vars(self)):
-            if re.match(r"__(parameters|seed|bounds|history)(\[|\Z)", name):
-                delattr(self, name)
-
     def __default_parameters_settable(self):
         return {n: self.__default_parameters[n] for n in self.__settable_parameters}
 
@@ -440,7 +398,7 @@ class _FMUDaeMixin(OptimizationProblem):
         desc = self.__fmu
         dae = desc.builder()
         for n, value in parameter_values.items():
-            if n in self.__settable_now and value != desc.variables[n].start:
+            if n in self.__settable_parameters and value != desc.variables[n].start:
                 dae.set(n, desc.variables[n].python_type(value))
         # CasADi refuses to evaluate finite differences outside the FMU's min/max. The bounds
         # are imposed by rtc-tools instead (bounds()), which IPOPT may relax slightly.
@@ -506,7 +464,7 @@ class _FMUDaeMixin(OptimizationProblem):
 
     def transcribe(self):
         # Parameter values are baked into the FMU instances: rebuild if they changed
-        self.__use_fmu_for_parameter_values()
+        self.__check_fixed_parameters()
         values = []
         for ensemble_member in range(self.ensemble_size):
             p = self.parameters(ensemble_member)
@@ -542,7 +500,7 @@ class _FMUDaeMixin(OptimizationProblem):
         for ensemble_member in range(self.ensemble_size):
             p = self.parameters(ensemble_member)
             for n, default in self.__default_parameters.items():
-                if n in self.__settable_now or n not in p or _equal(p[n], default):
+                if n in self.__settable_parameters or n not in p or _equal(p[n], default):
                     continue
                 if n in differences and not _equal(differences[n], p[n]):
                     raise NotImplementedError(
@@ -552,38 +510,19 @@ class _FMUDaeMixin(OptimizationProblem):
                 differences[n] = p[n]
         return differences
 
-    def __use_fmu_for_parameter_values(self):
+    def __check_fixed_parameters(self):
         """
-        Calculated and structural parameters (e.g. a Boolean that selects equations) are fixed
-        in the FMU. If parameters() gives one another value, switch to an FMU exported with that
-        value (:py:meth:`_fmu_with_parameter_values`), else raise.
+        Calculated and structural parameters (e.g. the size of an array) are fixed in the FMU:
+        parameters() cannot give one another value.
         """
         differences = self.__fixed_parameter_differences()
-        # A parameter that was settable can be fixed in the FMU of a variant, e.g. a Boolean
-        # that selects equations only in the equations that another one selects: a few rounds
-        for _ in range(_MAX_VARIANT_ROUNDS):
-            if not differences:
-                return
-            modification = {**self.__modification, **differences}
-            path = self._fmu_with_parameter_values(modification)
-            if path is None:
-                n, value = next(iter(differences.items()))
-                raise ValueError(
-                    f"FMUMixin: parameter {n} = {value} differs from its value "
-                    f"{self.__default_parameters[n]} in the FMU, where it is a calculated or "
-                    "structural parameter that cannot be set. Export the FMU with the desired "
-                    "value instead, or let FMUMixin export it (model_exporter)."
-                )
-            logger.info(f"FMUMixin: using the FMU {path}, exported with {modification}")
-            self.__swap_fmu(path, modification)
-            self.__build_functions(self.__baked_parameters)
-            self.clear_transcription_cache()
-            self.__y_nominals = None
-            differences = self.__fixed_parameter_differences()
         if differences:
+            n, value = next(iter(differences.items()))
             raise ValueError(
-                f"FMUMixin: the FMU {path}, exported with {modification}, still has other values "
-                f"of the calculated or structural parameters {differences}"
+                f"FMUMixin: parameter {n} = {value} differs from its value "
+                f"{self.__default_parameters[n]} in the FMU, where it is a calculated or "
+                "structural parameter that cannot be set. Export the FMU with the desired "
+                "value instead."
             )
 
     def __estimate_output_nominals(self):
