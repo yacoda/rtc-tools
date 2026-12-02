@@ -94,10 +94,6 @@ SIMULATION_DRIVERS = [
 # Causes shared by several examples
 _SINGULAR = "Rumoca's fmi3 export: DAE structural proof failed, structurally singular system"
 
-_FMI3_ARRAYS = (
-    "OpenModelica's ODE FMU export has FMI 3 array variables (der(middle.H), <Dimension>); "
-    "FMUMixin reads scalar variables only"
-)
 _WAVE_DAMPING = (
     "channel_wave_damping/src/example_local_control.py",
     "channel_wave_damping/src/example_optimization.py",
@@ -111,7 +107,10 @@ KNOWN_FAILURES = {
         "per reach, dam flows = Inflow_Q, PID error_integral = 0) are dropped: 13 free initial "
         "states, and IPOPT stalls in restoration at theta=1"
     ),
-    ("channel_wave_damping/src/example_optimization.py", "fmu-ode-openmodelica"): _FMI3_ARRAYS,
+    ("channel_wave_damping/src/example_optimization.py", "fmu-ode-openmodelica"): (
+        "the plain ODE FMU has no _INITres outputs, so the initial equations are dropped: it "
+        "solves, with the dam flows up to 70 % off"
+    ),
     ("cascading_channels/src/example.py", "fmu-ode-openmodelica"): (
         "the goal on LowerChannel.H[1] has no finite function range: the ODE FMU lacks its "
         "bounds (ValueError in _gp_validate_goals)"
