@@ -41,9 +41,18 @@ def _check_casadi() -> None:
         raise ImportError(_CASADI_REQUIRED)
 
 
-def _modelica_shape(name: str) -> tuple:
-    """The shape format of pymoca: one entry per dotted part of the name"""
-    return tuple((None,) for _ in re.sub(r"^der\((.*)\)$", r"\1", name).split("."))
+def _modelica_shape(name: str, dimension=(1,)) -> tuple:
+    """
+    The shape format of pymoca: one entry per dotted part of the name, ``(None,)`` for a scalar.
+    An array has its dimensions on the last part: pymoca then expands it to its elements, as
+    ``expand_vectors`` asks. An exporter such as Rumoca keeps arrays; OpenModelica writes
+    scalars. DaeBuilder gives a scalar the dimension [1], so an array of one element counts as
+    a scalar here.
+    """
+    shape = [(None,) for _ in re.sub(r"^der\((.*)\)$", r"\1", name).split(".")]
+    if tuple(dimension) != (1,):
+        shape[-1] = tuple(dimension)
+    return tuple(shape)
 
 
 def _fixed(dae: ca.DaeBuilder, name: str) -> bool:
@@ -83,7 +92,7 @@ def _build_from_dae(dae: ca.DaeBuilder):
     symbols = {}
     for name in names:
         symbol = dae.var(name)
-        symbol._modelica_shape = _modelica_shape(name)
+        symbol._modelica_shape = _modelica_shape(name, dae.dimension(name))
         symbols[name] = symbol
     # rtc-tools knows a delayed expression by the name pymoca gives it
     old = [dae.var(n) for n in delayed]
@@ -107,7 +116,11 @@ def _build_from_dae(dae: ca.DaeBuilder):
         if not expr.is_empty():
             return expressions([expr])[0]
         value = getattr(dae, key)(name)
-        value = value[0] if isinstance(value, (list, tuple)) else value
+        if isinstance(value, (list, tuple)):
+            # One value for all elements of an array, or a value per element
+            if any(v != value[0] for v in value):
+                return [python_type(v) for v in value]
+            value = value[0]
         if math.isnan(value):
             return None
         return python_type(value)
