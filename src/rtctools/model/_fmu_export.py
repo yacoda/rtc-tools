@@ -24,14 +24,21 @@ EXPORTERS = (None, "openmodelica", "rumoca")
 # omc flags per FMU format: an FMI 3.0 Model Exchange FMU in ODE or DAE mode.
 # The flags are those of the OpenModelica branches of the FMU routes: --fmiInputDerivatives
 # and the fmi-ls-dae export of --daeMode are not in an OpenModelica release yet.
+# --evaluateStructuralParameters=strictlyNecessary keeps a parameter that selects equations, such
+# as a Boolean in the condition of an if-equation, a parameter of the FMU: rtc-tools sets
+# parameters at run time.
+_OPENMODELICA_COMMON_FLAGS = [
+    "--evaluateStructuralParameters=strictlyNecessary",
+    "--fmiInputDerivatives",
+]
 OPENMODELICA_FLAGS = {
     "ode": [
-        "--fmiInputDerivatives",
+        *_OPENMODELICA_COMMON_FLAGS,
         "-d=-disableDirectionalDerivatives",
         "--generateDynamicJacobian=symbolic",
         "--tearingMethod=noTearing",
     ],
-    "dae": ["--daeMode", "--simCodeTarget=C+Rust", "--fmiInputDerivatives"],
+    "dae": [*_OPENMODELICA_COMMON_FLAGS, "--daeMode", "--simCodeTarget=C+Rust"],
 }
 
 # Rumoca's export target per FMU format
