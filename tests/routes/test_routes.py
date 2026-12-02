@@ -149,8 +149,8 @@ KNOWN_FAILURES = {
     ),
     ("channel_pulse/src/example.py", "fmu-ode-rumoca"): _SINGULAR,
     ("step_response/src/example.py", "fmu-ode-openmodelica"): (
-        "use_convective_acceleration is fixed at export, so ExampleSaintVenant needs its own FMU "
-        "(as the FMU driver has, fmu_model_name)"
+        "the plain ODE FMU has no _INITres outputs, so the initial equation Channel.Q[2] = "
+        "Inflow_Q is dropped: ExampleSaintVenant solves, with H_up and H_dn 5 to 8 % off"
     ),
     ("step_response/src/example.py", "fmu-ode-rumoca"): _SINGULAR,
     ("goal_programming/src/example.py", "fmu-ode-rumoca"): (

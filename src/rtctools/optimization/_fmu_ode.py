@@ -121,6 +121,7 @@ class _FMUOdeMixin(OptimizationProblem):
         os.environ["OMC_FMU_SKIP_INITIAL_SOLVE"] = "1"
 
         self.__fmu = desc = FMUDescription(fmu_path)
+        self.__state_starts = None
         if desc.has_ls_dae_manifest:
             raise ValueError(
                 f"FMUMixin: {fmu_path} is a DAE FMU (fmi-ls-dae); use model_format='dae'"
@@ -492,10 +493,17 @@ class _FMUOdeMixin(OptimizationProblem):
             times = self.times(n)
             ts = constant_inputs[u]
             seed[n] = Timeseries(times, np.interp(times, ts.times, ts.values))
+        # A start value that depends on parameters, e.g. H(start = H_b + nominal_depth), is not in
+        # modelDescription.xml: the FMU gives it
+        unstated = [n for n in self.__fmu_x if self.__fmu.variables[n].start is None]
+        if unstated and self.__state_starts is None:
+            self.__state_starts = self.__fmu.evaluate(unstated)
         for n in self.__fmu_x:
             if n in self.fmu_fixed_states or n in seed:
                 continue
             start = self.__fmu.variables[n].start
+            if start is None:
+                start = (self.__state_starts or {}).get(n)
             if start is not None and start != 0.0 and np.isfinite(start):
                 times = self.times(n)
                 seed[n] = Timeseries(times, np.full_like(times, float(start)))
