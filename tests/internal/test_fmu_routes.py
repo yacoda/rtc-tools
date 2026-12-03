@@ -17,7 +17,8 @@ class CheckFmuRouteTest(unittest.TestCase):
         for route in [("ode", None), ("ode", "openmodelica"), ("ode", "rumoca"), ("dae", None)]:
             fmu_export.check_fmu_route(*route)
         fmu_export.check_fmu_route("dae", "openmodelica")
-        for route in [("dae", "rumoca"), ("me", None), ("ode", "dymola")]:
+        fmu_export.check_fmu_route("dae", "rumoca")
+        for route in [("me", None), ("ode", "dymola")]:
             with self.assertRaises(ValueError, msg=route):
                 fmu_export.check_fmu_route(*route)
 
@@ -249,9 +250,7 @@ class RouteByFormatTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Problem(model_folder=".", model_format="me")
         with self.assertRaises(ValueError):
-            Problem(model_folder=".", model_format="dae", model_exporter="rumoca")
-        with self.assertRaises(ValueError):
-            Problem(model_folder=".", model_format="dae", model_exporter="rumoca")
+            Problem(model_folder=".", model_exporter="dymola")
         self.assertEqual(Problem.__new__(Problem).model_format, "ode")
         self.assertEqual(Dae.__new__(Dae).model_format, "dae")
         self.assertEqual(Dae.__new__(Dae, model_format="ode").model_format, "ode")

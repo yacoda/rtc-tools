@@ -40,8 +40,9 @@ OPENMODELICA_FLAGS = {
     "dae": [*_OPENMODELICA_COMMON_FLAGS, "--daeMode", "--simCodeTarget=C+Rust"],
 }
 
-# Rumoca's export target per FMU format
-RUMOCA_TARGETS = {"ode": "fmi3"}
+# Rumoca's export target per FMU format: fmi-ls-dae is the fmi3 FMU with the DAE mode of the
+# layered standard (Rumoca branch fmi-ls-dae, on its rtc-integration branch)
+RUMOCA_TARGETS = {"ode": "fmi3", "dae": "fmi-ls-dae"}
 
 # The version of the Modelica Standard Library that OpenModelica loads for an export
 MSL_VERSION = "4.0.0"
@@ -61,8 +62,6 @@ def check_fmu_route(model_format, model_exporter):
     """Raise a ValueError for an unknown or unsupported combination of FMUMixin options."""
     _check_choice("model_format", model_format, FMU_FORMATS)
     _check_choice("model_exporter", model_exporter, EXPORTERS)
-    if model_format == "dae" and model_exporter == "rumoca":
-        raise ValueError("model_exporter='rumoca' exports no FMUs in DAE mode (fmi-ls-dae)")
 
 
 def library_folders(extra=()):

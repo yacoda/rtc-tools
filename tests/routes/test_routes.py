@@ -67,6 +67,7 @@ ROUTES = {
     "fmu-ode-openmodelica": {**FMU, "model_format": "ode", "model_exporter": "openmodelica"},
     "fmu-ode-rumoca": {**FMU, "model_format": "ode", "model_exporter": "rumoca"},
     "fmu-dae-openmodelica": {**FMU, "model_format": "dae", "model_exporter": "openmodelica"},
+    "fmu-dae-rumoca": {**FMU, "model_format": "dae", "model_exporter": "rumoca"},
 }
 
 # Drivers on ModelicaMixin or SimulationProblem. FMUMixin only replaces ModelicaMixin, so the

@@ -261,13 +261,20 @@ class _FMUDaeMixin(OptimizationProblem):
         locals_ = [n for n in locals_ if n not in fmu_x + fmu_z + fmu_u]
         self.__fmu_outputs = list(desc.outputs)
         fmu_y = _fmu_y(desc, locals_)
+        # Two semi-explicit fmi-ls-dae layouts: every der(x) is an algebraic variable that the
+        # importer sets, with the derivative equations among the residuals (OpenModelica's
+        # --daeMode), or the FMU computes der(x) = f(t, x, z, u) itself (Rumoca's fmi-ls-dae
+        # target), which then becomes the residual der(x) - f(t, x, z, u)
         state_of = {s: d for d, s in der_of.items()}
-        for s in fmu_x:
-            if state_of[s] not in fmu_z:
-                raise ValueError(
-                    f"FMUMixin: der({s}) is not among the FMU's algebraic variables; "
-                    "the FMU must be exported in DAE mode (fmi-ls-dae, semi-explicit form)"
-                )
+        algebraic_derivatives = [s for s in fmu_x if state_of[s] in fmu_z]
+        if algebraic_derivatives and len(algebraic_derivatives) != len(fmu_x):
+            raise ValueError(
+                "FMUMixin: some but not all der(x) are among the FMU's algebraic variables: "
+                f"{', '.join(algebraic_derivatives)}"
+            )
+        self.__fmu_computes_derivatives = bool(fmu_x) and not algebraic_derivatives
+        if self.__fmu_computes_derivatives:
+            der_of = {}
         self.__fmu_x, self.__fmu_z, self.__fmu_u, self.__fmu_y = fmu_x, fmu_z, fmu_u, fmu_y
         self.__der_of = der_of
         # Boolean inputs are not FMU inputs for DaeBuilder: as on the ODE route, they are
@@ -428,6 +435,14 @@ class _FMUDaeMixin(OptimizationProblem):
         )
         self.__f_alg = f_alg
         residual = [f_alg(*self.__args)]
+        if self.__fmu_computes_derivatives:
+            f_ode = dae.create(
+                "fmu_derivatives",
+                ["t", "x", "z", "u"],
+                ["ode"],
+                options({**opts, **_NO_ADJOINT}, _HESSIAN_OF_ANALYTIC),
+            )
+            residual.insert(0, ca.vertcat(*self.__mx["derivatives"]) - f_ode(*self.__args))
         if self.__fmu_y:
             time = [v.name for v in desc.variables.values() if v.causality == "independent"]
             scheme = {"t": time, "x": self.__fmu_x, "z": self.__fmu_z, "u": self.__fmu_u}
