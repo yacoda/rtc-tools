@@ -4,6 +4,7 @@ aliases, structure (states, outputs, fmi-ls-dae residuals), and the values of ca
 parameters and parameter-dependent nominals.
 """
 
+import itertools
 import os
 from dataclasses import dataclass, field
 
@@ -28,6 +29,11 @@ class FMUVariable:
     #: Attributes ("min", "max", "nominal", "start") whose value another FMU variable holds,
     #: a parameter, calculated parameter or constant (com.yacoda.fmi-ls-param-attr), by name
     attribute_variables: dict[str, str] = field(default_factory=dict)
+    #: The FMU variable this is (an element of): an FMI 3 array variable is one variable per
+    #: element here, named as pymoca names them, e.g. H[1] or A[1,2]
+    variable: str = ""
+    #: The row-major element of that FMU variable
+    element: int = 0
 
     @property
     def python_type(self):
@@ -46,47 +52,78 @@ class FMUDescription:
         dae = self.builder()
         self.provides_directional_derivatives = dae.provides_directional_derivatives()
         self.n_event_indicators = dae.nzero()
+        #: The elements of each FMU variable: [name] for a scalar
+        self.elements: dict[str, list[str]] = {n: _element_names(dae, n) for n in dae.all()}
         # The continuous states in the order of the FMU's state vector
-        self.continuous_states = list(dae.x())
-        derivative_of = {dae.der(s): s for s in self.continuous_states}
+        self.continuous_states = self.__expand(dae.x())
+        derivative_of = {
+            d: s for x in dae.x() for d, s in zip(self.elements[dae.der(x)], self.elements[x])
+        }
         #: The algebraic variables and inputs of the DAE (for a plain ODE FMU: no algebraic ones)
-        self.algebraics, self.inputs = list(dae.z()), list(dae.u())
+        self.algebraics, self.inputs = self.__expand(dae.z()), self.__expand(dae.u())
         #: State of each state derivative
         self.derivative_of = derivative_of
-        self.outputs = list(dae.y())
+        self.outputs = self.__expand(dae.y())
 
         self.variables: dict[str, FMUVariable] = {}
         for n in dae.all():
             type_ = dae.type(n)
-            var = FMUVariable(
-                name=n,
-                type=type_,
-                causality=dae.causality(n),
-                variability=dae.variability(n),
-                aliases=list(dae.aliases(n)),
-                derivative=derivative_of.get(n),
-            )
             # FMI: a start value for initial="exact" or "approx", parameters, inputs, constants
+            causality, variability = dae.causality(n), dae.variability(n)
             has_start = (
                 dae.initial(n) in ("exact", "approx")
-                or var.causality in ("parameter", "structuralParameter", "input")
-                or var.variability == "constant"
+                or causality in ("parameter", "structuralParameter", "input")
+                or variability == "constant"
             )
-            if has_start and dae.numel(n) == 1:
-                var.start = var.python_type(dae.start(n)[0])
-            if type_ in ("Float64", "Float32"):
-                var.min, var.max, var.nominal = dae.min(n), dae.max(n), dae.nominal(n)
-                if dae.numel(n) == 1 and hasattr(dae, "attribute_expr"):
-                    for a in ("min", "max", "nominal", "start"):
-                        expr = dae.attribute_expr(a, n)
-                        if expr.is_symbolic():
-                            var.attribute_variables[a] = expr.name()
-            self.variables[n] = var
+            start = list(dae.start(n)) if has_start else None
+            attributes = {}
+            if type_ in ("Float64", "Float32") and hasattr(dae, "attribute_expr"):
+                for a in ("min", "max", "nominal", "start"):
+                    symbols = ca.symvar(dae.attribute_expr(a, n))
+                    if len(symbols) == 1:
+                        attributes[a] = symbols[0].name()
+            for k, element in enumerate(self.elements[n]):
+                var = FMUVariable(
+                    name=element,
+                    type=type_,
+                    causality=causality,
+                    variability=variability,
+                    aliases=list(dae.aliases(n)) if element == n else [],
+                    derivative=derivative_of.get(element),
+                    variable=n,
+                    element=k,
+                )
+                if start is not None and k < len(start):
+                    var.start = var.python_type(start[k])
+                if type_ in ("Float64", "Float32"):
+                    var.min, var.max, var.nominal = dae.min(n), dae.max(n), dae.nominal(n)
+                    for a, holder in attributes.items():
+                        # A scalar attribute variable holds the value of all elements
+                        holders = self.elements[holder]
+                        var.attribute_variables[a] = holders[k if len(holders) > 1 else 0]
+                self.variables[element] = var
 
         # fmi-ls-dae residuals. Without them, the FMU is a plain ODE FMU (model_format="ode").
         self.dae_residuals = [r.name() for r in dae.outputs("alg")]
         self.initial_residuals = [r.name() for r in dae.outputs("ialg")]
         self.has_ls_dae_manifest = bool(self.dae_residuals)
+
+    def __expand(self, names) -> list[str]:
+        return [e for n in names for e in self.elements[n]]
+
+    def fmu_variables(self, names) -> list[str]:
+        """The FMU variables of elements, in order of first appearance."""
+        return list(dict.fromkeys(self.variables[n].variable for n in names))
+
+    def set(self, dae: ca.DaeBuilder, values: dict):
+        """Set elements in a DaeBuilder; the other elements of an array keep their start."""
+        for variable in self.fmu_variables(values):
+            elements = self.elements[variable]
+            if len(elements) == 1:
+                dae.set(variable, self.variables[variable].python_type(values[variable]))
+            else:
+                vector = [values.get(e, self.variables[e].start) for e in elements]
+                dae.set([variable], [float(x) for x in vector])
 
     def builder(self) -> ca.DaeBuilder:
         """A new CasADi ``DaeBuilder`` of the FMU."""
@@ -101,23 +138,26 @@ class FMUDescription:
         values), or that is an array, is left out.
         """
         dae = self.builder()
-        for n, value in (parameters or {}).items():
-            dae.set(n, self.variables[n].python_type(value))
+        self.set(dae, parameters or {})
+        variables = self.fmu_variables(names)
         try:
-            values = dict(zip(names, dae.get(names), strict=True)) if names else {}
+            read = dict(zip(variables, dae.get(variables), strict=True)) if variables else {}
         except RuntimeError:
             # DaeBuilder.get fails as a whole if one variable cannot be read: one by one
-            values = {}
-            for n in names:
+            read = {}
+            for v in variables:
                 try:
-                    values[n] = dae.get(n)
+                    read[v] = dae.get(v)
                 except RuntimeError:
                     pass
-        return {
-            n: self.variables[n].python_type(v)
-            for n, v in values.items()
-            if not isinstance(v, list | tuple)
-        }
+        values = {}
+        for n in names:
+            var = self.variables[n]
+            if var.variable in read:
+                value = read[var.variable]
+                value = value[var.element] if isinstance(value, list | tuple) else value
+                values[n] = var.python_type(value)
+        return values
 
     def state_nominals(self) -> dict:
         """
@@ -130,5 +170,13 @@ class FMUDescription:
         if not self.continuous_states:
             return {}
         dae = self.builder()
-        nominals = dae.get_nominal(self.continuous_states)
+        nominals = dae.get_nominal(self.fmu_variables(self.continuous_states))
         return dict(zip(self.continuous_states, nominals, strict=True))
+
+
+def _element_names(dae: ca.DaeBuilder, name: str) -> list[str]:
+    """The names of the elements of an FMU variable, row-major, as pymoca names them."""
+    if dae.numel(name) == 1:
+        return [name]
+    ranges = [range(1, extent + 1) for extent in dae.dimension(name)]
+    return [f"{name}[{','.join(map(str, index))}]" for index in itertools.product(*ranges)]

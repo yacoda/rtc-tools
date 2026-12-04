@@ -404,20 +404,28 @@ class _FMUDaeMixin(OptimizationProblem):
         """(Re)create the FmuFunctions with the given parameter values baked in."""
         desc = self.__fmu
         dae = desc.builder()
-        for n, value in parameter_values.items():
-            if n in self.__settable_parameters and value != desc.variables[n].start:
-                dae.set(n, desc.variables[n].python_type(value))
+        desc.set(
+            dae,
+            {
+                n: value
+                for n, value in parameter_values.items()
+                if n in self.__settable_parameters and value != desc.variables[n].start
+            },
+        )
         # CasADi refuses to evaluate finite differences outside the FMU's min/max. The bounds
         # are imposed by rtc-tools instead (bounds()), which IPOPT may relax slightly.
-        for n in self.__fmu_x + self.__fmu_z + self.__fmu_u:
+        for n in desc.fmu_variables(self.__fmu_x + self.__fmu_z + self.__fmu_u):
             dae.set_min(n, -np.inf)
             dae.set_max(n, np.inf)
         # The nominals scale the steps of CasADi's finite differences (FMU outputs): with the
         # default nominal 1, a state of order 1e5 gets a relative step of 1e-11, and Jacobians
         # with rounding errors that keep IPOPT from converging
-        for n, nominal in self.__state_nominals.items():
-            if n in self.__fmu_x and _usable_nominal(nominal):
-                dae.set_nominal(n, nominal)
+        for n in desc.fmu_variables(self.__fmu_x):
+            # One nominal per FMU variable: the largest usable one of its elements
+            nominals = [self.__state_nominals.get(e) for e in desc.elements[n]]
+            nominals = [abs(x) for x in nominals if x is not None and _usable_nominal(x)]
+            if nominals:
+                dae.set_nominal(n, max(nominals))
         # Directional derivatives through the FmuFunction's Jacobian (see _JACOBIAN_ONLY)
         opts = {"parallelization": "serial", **_JACOBIAN_ONLY}
 
@@ -445,8 +453,13 @@ class _FMUDaeMixin(OptimizationProblem):
             residual.insert(0, ca.vertcat(*self.__mx["derivatives"]) - f_ode(*self.__args))
         if self.__fmu_y:
             time = [v.name for v in desc.variables.values() if v.causality == "independent"]
-            scheme = {"t": time, "x": self.__fmu_x, "z": self.__fmu_z, "u": self.__fmu_u}
-            scheme["y"] = self.__fmu_y
+            scheme = {
+                "t": time,
+                "x": desc.fmu_variables(self.__fmu_x),
+                "z": desc.fmu_variables(self.__fmu_z),
+                "u": desc.fmu_variables(self.__fmu_u),
+                "y": desc.fmu_variables(self.__fmu_y),
+            }
             f_y = dae.create(
                 "fmu_outputs",
                 ["t", "x", "z", "u"],
@@ -478,9 +491,9 @@ class _FMUDaeMixin(OptimizationProblem):
                     scheme_out=["ialg"],
                     scheme={
                         "t": time,
-                        "x": self.__fmu_x,
-                        "z": self.__fmu_z,
-                        "u": self.__fmu_u,
+                        "x": desc.fmu_variables(self.__fmu_x),
+                        "z": desc.fmu_variables(self.__fmu_z),
+                        "u": desc.fmu_variables(self.__fmu_u),
                         "ialg": initial_only,
                     },
                 )
