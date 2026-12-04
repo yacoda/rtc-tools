@@ -94,6 +94,10 @@ SIMULATION_DRIVERS = [
 
 # Causes shared by several examples
 _SINGULAR = "Rumoca's fmi3 export: DAE structural proof failed, structurally singular system"
+_SINGULAR_DAE = (
+    "Rumoca's fmi-ls-dae export lowers through the same structural proof as fmi3: structurally "
+    "singular system"
+)
 
 _WAVE_DAMPING = (
     "channel_wave_damping/src/example_local_control.py",
@@ -156,6 +160,23 @@ KNOWN_FAILURES = {
     ("goal_programming/src/example.py", "fmu-ode-rumoca"): (
         "another optimum, as for fmu-ode-openmodelica: priority 2 objective 2163.53, the "
         "reference 2163.74"
+    ),
+    **{
+        (d, "fmu-dae-rumoca"): _SINGULAR_DAE
+        for d in (
+            *_WAVE_DAMPING,
+            "cascading_channels/src/example.py",
+            "channel_pulse/src/example.py",
+            "step_response/src/example.py",
+        )
+    },
+    ("integrator_delay/src/example.py", "fmu-dae-rumoca"): (
+        "Rumoca's fmi-ls-dae target, like fmi3, refuses delay() (unsupported-feature:"
+        "runtime_events)"
+    ),
+    ("goal_programming/src/example.py", "fmu-dae-rumoca"): (
+        "another optimum, as for fmu-ode-rumoca: priority 2 objective 2163.52, the reference "
+        "2163.74"
     ),
 }
 

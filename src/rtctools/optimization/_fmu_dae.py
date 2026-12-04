@@ -465,12 +465,30 @@ class _FMUDaeMixin(OptimizationProblem):
             residual.append(self.__y_syms - f_y(*self.__args))
             self.__f_y = f_y
         self.__dae_residual = ca.vertcat(*residual)
-        if desc.initial_residuals:
+        # The DAE residuals also hold at t0: fmi-ls-dae #72 lists them among the initial
+        # residuals too, so only the others (the initial equations) are added at t0
+        dae_residuals = set(desc.dae_residuals)
+        initial_only = [n for n in desc.initial_residuals if n not in dae_residuals]
+        if initial_only:
+            init_opts = {**opts, **_NO_ADJOINT}
+            if len(initial_only) != len(desc.initial_residuals):
+                time = [v.name for v in desc.variables.values() if v.causality == "independent"]
+                init_opts.update(
+                    scheme_in=["t", "x", "z", "u"],
+                    scheme_out=["ialg"],
+                    scheme={
+                        "t": time,
+                        "x": self.__fmu_x,
+                        "z": self.__fmu_z,
+                        "u": self.__fmu_u,
+                        "ialg": initial_only,
+                    },
+                )
             f_init = dae.create(
                 "fmu_initial_residual",
                 ["t", "x", "z", "u"],
                 ["ialg"],
-                options({**opts, **_NO_ADJOINT}, _HESSIAN_OF_ANALYTIC),
+                options(init_opts, _HESSIAN_OF_ANALYTIC),
             )
             self.__initial_residual = f_init(*self.__args)
         else:
