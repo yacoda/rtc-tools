@@ -589,7 +589,7 @@ class _FMUDaeMixin(OptimizationProblem):
             if not isinstance(m, Timeseries) and not isinstance(M, Timeseries):
                 if np.isfinite(m) and np.isfinite(M):
                     return 0.5 * (m + M)
-            start = self.__fmu.variables[n].start
+            start = self.__attribute(n, "start")
             return float(start) if start is not None else 0.0
 
         x = np.array([reference(n) for n in self.__fmu_x])
@@ -737,15 +737,47 @@ class _FMUDaeMixin(OptimizationProblem):
         return self.__fmu_x + self.__algebraic_names + self.__fmu_u
 
     @cached
+    def _fmu_attribute_values(self, ensemble_member):
+        """
+        The values of the FMU's attribute variables (com.yacoda.fmi-ls-param-attr: the
+        parameters, calculated parameters or constants that hold the min, max, nominal or start
+        of another variable) for the parameters of an ensemble member: settable parameters from
+        parameters(), the others evaluated by the FMU with those parameter values.
+        """
+        desc = self.__fmu
+        names = {a for v in desc.variables.values() for a in v.attribute_variables.values()}
+        if not names:
+            return {}
+        p = self.parameters(ensemble_member)
+        settable = {}
+        for n in self.__settable_parameters:
+            value = p.get(n, self.__default_parameters[n])
+            settable[n] = float(value) if isinstance(value, ca.MX | ca.DM) else value
+        values = {n: settable[n] for n in names if n in settable}
+        values.update(desc.evaluate([n for n in names if n not in settable], settable))
+        return values
+
+    def __attribute(self, n, attribute, ensemble_member=0):
+        """An attribute of the FMU variable n: from its attribute variable, else the literal."""
+        v = self.__fmu.variables[n]
+        literal = getattr(v, attribute)
+        name = v.attribute_variables.get(attribute)
+        if name is None:
+            return literal
+        value = self._fmu_attribute_values(ensemble_member).get(name)
+        return literal if value is None else float(value)
+
+    @cached
     @ensemble_bounds_check
     def bounds(self, ensemble_member: int | None = None):
         bounds = (
             super().bounds(ensemble_member) if self.ensemble_specific_bounds else super().bounds()
         )
+        member = ensemble_member or 0
         for n in self.__model_variables():
-            v = self.__fmu.variables[n]
             m, M = bounds.get(n, (-np.inf, np.inf))
-            bounds[n] = (max(m, v.min), min(M, v.max))
+            lower, upper = self.__attribute(n, "min", member), self.__attribute(n, "max", member)
+            bounds[n] = (max(m, lower), min(M, upper))
         for n in self.__boolean_inputs:
             bounds[n] = bounds.get(n, (0.0, 1.0))
         for d in self.__pinned_derivatives:
@@ -787,7 +819,7 @@ class _FMUDaeMixin(OptimizationProblem):
         for n in self.__fmu_x + self.__algebraic_names:
             if n in self.fmu_fixed_states:
                 continue
-            start = self.__fmu.variables[n].start
+            start = self.__attribute(n, "start", ensemble_member)
             if start is not None and start != 0.0 and np.isfinite(start):
                 times = self.times(n)
                 seed[n] = Timeseries(times, np.full_like(times, float(start)))
@@ -814,7 +846,7 @@ class _FMUDaeMixin(OptimizationProblem):
                         continue
                     if np.isfinite(v):
                         return v
-            start = self.__fmu.variables[n].start
+            start = self.__attribute(n, "start", ensemble_member)
             return float(start) if start is not None and np.isfinite(start) else 0.0
 
         x = np.array([value(n) for n in self.__fmu_x])
@@ -954,7 +986,7 @@ class _FMUDaeMixin(OptimizationProblem):
     def __nominals(self):
         nominals = AliasDict(self.alias_relation)
         for n in self.__model_variables():
-            nominal = abs(self.__fmu.variables[n].nominal)
+            nominal = abs(self.__attribute(n, "nominal"))
             if np.isfinite(nominal) and nominal not in (0.0, 1.0):
                 nominals[n] = nominal
         for n, nominal in self.__state_nominals.items():

@@ -25,6 +25,9 @@ class FMUVariable:
     aliases: list[str] = field(default_factory=list)
     #: For a state derivative: the name of the state
     derivative: str | None = None
+    #: Attributes ("min", "max", "nominal", "start") whose value another FMU variable holds,
+    #: a parameter, calculated parameter or constant (com.yacoda.fmi-ls-param-attr), by name
+    attribute_variables: dict[str, str] = field(default_factory=dict)
 
     @property
     def python_type(self):
@@ -73,6 +76,11 @@ class FMUDescription:
                 var.start = var.python_type(dae.start(n)[0])
             if type_ in ("Float64", "Float32"):
                 var.min, var.max, var.nominal = dae.min(n), dae.max(n), dae.nominal(n)
+                if dae.numel(n) == 1 and hasattr(dae, "attribute_expr"):
+                    for a in ("min", "max", "nominal", "start"):
+                        expr = dae.attribute_expr(a, n)
+                        if expr.is_symbolic():
+                            var.attribute_variables[a] = expr.name()
             self.variables[n] = var
 
         # fmi-ls-dae residuals. Without them, the FMU is a plain ODE FMU (model_format="ode").
@@ -84,14 +92,17 @@ class FMUDescription:
         """A new CasADi ``DaeBuilder`` of the FMU."""
         return ca.DaeBuilder(self.model_name, self.fmu_path)
 
-    def evaluate(self, names: list[str]) -> dict:
+    def evaluate(self, names: list[str], parameters: dict | None = None) -> dict:
         """
         The values of the variables in ``names`` (e.g. calculated parameters, which have no start
-        value), read by CasADi's ``DaeBuilder`` in Initialization Mode.
+        value), read by CasADi's ``DaeBuilder`` in Initialization Mode, with the given values of
+        settable parameters (default: their start values).
         A variable whose value cannot be read (e.g. as the model equations fail at the start
         values), or that is an array, is left out.
         """
         dae = self.builder()
+        for n, value in (parameters or {}).items():
+            dae.set(n, self.variables[n].python_type(value))
         try:
             values = dict(zip(names, dae.get(names), strict=True)) if names else {}
         except RuntimeError:
