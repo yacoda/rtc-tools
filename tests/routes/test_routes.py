@@ -94,9 +94,10 @@ SIMULATION_DRIVERS = [
 
 # Causes shared by several examples
 _SINGULAR = "Rumoca's fmi3 export: DAE structural proof failed, structurally singular system"
-_SINGULAR_DAE = (
-    "Rumoca's fmi-ls-dae export lowers through the same structural proof as fmi3: structurally "
-    "singular system"
+_INPUT_DERIVATIVE_DAE = (
+    "a level node is fixed by an input (Level_H), so index reduction needs der(Level_H); "
+    "Rumoca has no input derivatives (OpenModelica's --fmiInputDerivatives) and refuses the "
+    "system as structurally singular"
 )
 
 _WAVE_DAMPING = (
@@ -162,14 +163,15 @@ KNOWN_FAILURES = {
         "reference 2163.74"
     ),
     **{
-        (d, "fmu-dae-rumoca"): _SINGULAR_DAE
-        for d in (
-            *_WAVE_DAMPING,
-            "cascading_channels/src/example.py",
-            "channel_pulse/src/example.py",
-            "step_response/src/example.py",
-        )
+        (d, "fmu-dae-rumoca"): _INPUT_DERIVATIVE_DAE
+        for d in (*_WAVE_DAMPING, "channel_pulse/src/example.py")
     },
+    ("cascading_channels/src/example.py", "fmu-dae-rumoca"): (
+        "IPOPT stops at an acceptable level (172-1902 iterations, pymoca 18-32), so H and the "
+        "flows differ by up to 16%: index reduction turns the semi-implicit friction "
+        "der(_wetted_perimeter) into the mass balance's right-hand side, where pymoca's "
+        "collocation lags it (converges like pymoca with semi_implicit_step_size = 0)"
+    ),
     ("integrator_delay/src/example.py", "fmu-dae-rumoca"): (
         "Rumoca's fmi-ls-dae target, like fmi3, refuses delay() (unsupported-feature:"
         "runtime_events)"
