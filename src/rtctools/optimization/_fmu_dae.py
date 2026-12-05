@@ -389,7 +389,7 @@ class _FMUDaeMixin(OptimizationProblem):
         calculated = [
             v.name
             for v in desc.variables.values()
-            if v.causality == "calculatedParameter" and v.type in ("Float64", "Int32", "Boolean")
+            if v.causality == "calculatedParameter" and v.type in ("Float64", "Int32", "Int64", "Boolean")
         ]
         try:
             defaults.update(desc.evaluate(calculated))
@@ -1054,7 +1054,7 @@ def _settable_parameters(desc):
         for v in desc.variables.values()
         if v.causality == "parameter"
         and v.variability in ("fixed", "tunable")
-        and v.type in ("Float64", "Int32", "Boolean")
+        and v.type in ("Float64", "Int32", "Int64", "Boolean")
     ]
 
 
