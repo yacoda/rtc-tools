@@ -94,10 +94,11 @@ SIMULATION_DRIVERS = [
 
 # Causes shared by several examples
 _SINGULAR = "Rumoca's fmi3 export: DAE structural proof failed, structurally singular system"
-_INPUT_DERIVATIVE_DAE = (
-    "a level node is fixed by an input (Level_H), so index reduction needs der(Level_H); "
-    "Rumoca has no input derivatives (OpenModelica's --fmiInputDerivatives) and refuses the "
-    "system as structurally singular"
+_PINNED_ELEMENT_DAE = (
+    "the input Level_H fixes one element of the array state H. With der(Level_H) as an input "
+    "the structural proof passes, but Rumoca cannot demote one array element (the family of "
+    "Rumoca #808) and retains the constraint as a manifold row, which the FMI C runtime refuses "
+    "(unsupported-feature:residual_equations)"
 )
 
 _WAVE_DAMPING = (
@@ -163,7 +164,7 @@ KNOWN_FAILURES = {
         "reference 2163.74"
     ),
     **{
-        (d, "fmu-dae-rumoca"): _INPUT_DERIVATIVE_DAE
+        (d, "fmu-dae-rumoca"): _PINNED_ELEMENT_DAE
         for d in (*_WAVE_DAMPING, "channel_pulse/src/example.py")
     },
     ("cascading_channels/src/example.py", "fmu-dae-rumoca"): (
