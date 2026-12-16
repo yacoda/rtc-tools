@@ -22,19 +22,19 @@ ARG JOBS=8
 
 # The pinned commits (repository and commit per stage)
 ARG OPENMODELICA_REPO=https://github.com/yacoda/OpenModelica.git
-ARG OPENMODELICA_COMMIT=bc45249dd2d792b0ee0a746fefd4d849576ec8de
+ARG OPENMODELICA_COMMIT=a6cab85786001d26bc9ded6a9559645649364339
 ARG RUMOCA_REPO=https://github.com/yacoda/rumoca.git
-ARG RUMOCA_COMMIT=599cb194c7a66f3693f057f5d26916467457e173
+ARG RUMOCA_COMMIT=7a61b63e6c7122d232e057e9b558945c509da75a
 ARG SWIG_REPO=https://github.com/jaeandersson/swig.git
-ARG SWIG_COMMIT=65c2ff7fa7cf4a7895b2e9946b572b0ba1958ba0
+ARG SWIG_COMMIT=b31c3e680d8ec1db784dd230a32c6e6159eef70e
 ARG CASADI_REPO=https://github.com/yacoda/casadi.git
-ARG CASADI_COMMIT=2a526203fd4c8881c5e2bcaf57685249a262d521
+ARG CASADI_COMMIT=50320b401f57d2776206eea51b1c4bab09212893
 ARG PYMOCA_REPO=https://github.com/yacoda/pymoca.git
-ARG PYMOCA_COMMIT=2e86d06e4b3f8ea743076ee847dea34f1440043b
+ARG PYMOCA_COMMIT=025abaf0f97c9c6102e0b3675b9f621ca3064ac2
 ARG CHANNEL_FLOW_REPO=https://github.com/yacoda/rtc-tools-channel-flow.git
-ARG CHANNEL_FLOW_COMMIT=23325959899ba209c07a95318256bb2f41528e11
+ARG CHANNEL_FLOW_COMMIT=5837bd868b2acee464433434fd7f4a508f8ca990
 ARG RTC_TOOLS_REPO=https://github.com/yacoda/rtc-tools.git
-ARG RTC_TOOLS_COMMIT=57d564c0c5c43f463a2380844b662ddc4952961c
+ARG RTC_TOOLS_COMMIT=391ee77e4636b58c8a0f2ac206ecd4b14b0bfd82
 
 # ---------------------------------------------------------------------------- base
 FROM ${UBUNTU} AS base
